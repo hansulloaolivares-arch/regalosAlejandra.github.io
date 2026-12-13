@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard de Regalos 2026</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+  <!-- Barra Superior -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          <span>🎁</span> Dashboard de Regalos 2026
+        </h1>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Sincronizado con 
+          <a href="https://docs.google.com/spreadsheets/d/14QwcFV9d_xPbBeoPo_KaKc7g27AMe--euLqm27k4Low/edit?usp=sharing" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:text-indigo-300 underline">
+            Google Sheets
+          </a> 
+          • Actualización automática cada 1 hora
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 text-xs">
+        <div id="statusBadge" class="px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="lastUpdatedText">Cargando datos...</span>
+        </div>
+        <div class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">
+          Próxima sync: <span id="countdownText" class="font-mono font-semibold text-indigo-400">60:00</span>
+        </div>
+        <button id="refreshBtn" onclick="fetchData(true)" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-medium transition cursor-pointer">
+          Actualizar ahora
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    <!-- Alerta si falta configurar URL -->
+    <div id="demoBanner" class="hidden p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-sm">
+      <strong>Modo vista previa:</strong> Aún no has pegado tu URL de Google Apps Script en <code class="bg-slate-800 px-1.5 py-0.5 rounded">APPS_SCRIPT_URL</code> dentro de <code class="bg-slate-800 px-1.5 py-0.5 rounded">index.html</code>. Se muestran los datos locales iniciales.
+    </div>
+
+    <!-- Tarjetas KPI -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Presupuesto Total</p>
+        <p id="kpiTotal" class="text-3xl font-bold text-white mt-2">$0</p>
+        <p class="text-xs text-slate-500 mt-1">Suma acumulada en CLP</p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Cantidad de Regalos</p>
+        <p id="kpiCount" class="text-3xl font-bold text-indigo-400 mt-2">0</p>
+        <p id="kpiDays" class="text-xs text-slate-500 mt-1">Distribuidos en 0 días</p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Precio Promedio</p>
+        <p id="kpiAvg" class="text-3xl font-bold text-emerald-400 mt-2">$0</p>
+        <p class="text-xs text-slate-500 mt-1">Costo medio por unidad</p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Mayor Inversión</p>
+        <p id="kpiMax" class="text-3xl font-bold text-amber-400 mt-2">$0</p>
+        <p id="kpiMaxName" class="text-xs text-slate-400 mt-1 truncate">-</p>
+      </div>
+    </section>
+
+    <!-- Gráficos -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-semibold text-white">Gasto Diario por Fecha</h2>
+          <span class="text-xs text-slate-400">Evolución de compras</span>
+        </div>
+        <div class="h-72">
+          <canvas id="dailyChart"></canvas>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-semibold text-white">Top 5 Más Costosos</h2>
+          <span class="text-xs text-slate-400">Ranking CLP</span>
+        </div>
+        <div class="h-72">
+          <canvas id="topChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabla Detallada -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+      <div class="p-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-semibold text-white">Detalle de Regalos</h2>
+          <p class="text-xs text-slate-400">Filtra por nombre o fecha, o haz clic en los encabezados para ordenar</p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <input
+            type="text"
+            id="searchInput"
+            oninput="renderTable()"
+            placeholder="Buscar regalo..."
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+          />
+          <select
+            id="dateFilter"
+            onchange="renderTable()"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+          >
+            <option value="ALL">Todas las fechas</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-800 bg-slate-950/50 text-xs uppercase tracking-wider text-slate-400">
+              <th onclick="sortBy('id')" class="py-3.5 px-6 cursor-pointer hover:text-white">N° ↕</th>
+              <th onclick="sortBy('regalo')" class="py-3.5 px-6 cursor-pointer hover:text-white">Regalo ↕</th>
+              <th onclick="sortBy('precio')" class="py-3.5 px-6 cursor-pointer hover:text-white text-right">Precio ↕</th>
+              <th onclick="sortBy('fecha')" class="py-3.5 px-6 cursor-pointer hover:text-white text-right">Fecha ↕</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-800/70 text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // URL DE TU APLICACIÓN WEB DE GOOGLE APPS SCRIPT
+    // =========================================================================
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyG5um10sNbHVSeEq2A_DujHldw3ONamvw-WZOlH1Nl-KrVjirtZTwB6ul37-FsrPZ9Yg/exec";
+    const SHEET_URL = "https://docs.google.com/spreadsheets/d/14QwcFV9d_xPbBeoPo_KaKc7g27AMe--euLqm27k4Low/edit?usp=sharing";
+
+    // Intervalo de actualización: 1 hora en milisegundos
+    const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+    let secondsRemaining = 3600;
+
+    let allItems = [];
+    let currentSort = { key: "id", asc: true };
+    let dailyChartInstance = null;
+    let topChartInstance = null;
+
+    // Respaldo local en caso de fallo temporal de red
+    const FALLBACK_DATA = [
+      { id: 1, regalo: "Audífonos inalámbricos Bluetooth", precio: 19990, fecha: "2026-12-12" },
+      { id: 2, regalo: "Botella térmica acero inoxidable 750ml", precio: 18990, fecha: "2026-12-13" },
+      { id: 3, regalo: "Juego de mesa familiar", precio: 15990, fecha: "2026-12-14" },
+      { id: 4, regalo: "Polera deportiva básica", precio: 19990, fecha: "2026-12-14" },
+      { id: 5, regalo: "Set de cuidado facial hidratante", precio: 21990, fecha: "2026-12-15" },
+      { id: 6, regalo: "Batería portátil Power Bank 10.000 mAh", precio: 22990, fecha: "2026-12-15" },
+      { id: 7, regalo: "Libro de ficción contemporánea", precio: 17990, fecha: "2026-12-16" },
+      { id: 8, regalo: "Mochila urbana compacta", precio: 24990, fecha: "2026-12-16" },
+      { id: 9, regalo: "Lámpara LED de escritorio recargable", precio: 18990, fecha: "2026-12-17" },
+      { id: 10, regalo: "Kit de dibujo y marcadores artísticos", precio: 19990, fecha: "2026-12-17" },
+      { id: 11, regalo: "Gorro jockey urbano", precio: 16990, fecha: "2026-12-18" },
+      { id: 12, regalo: "Taza térmica de viaje", precio: 15990, fecha: "2026-12-18" },
+      { id: 13, regalo: "Parlante portátil resistente al agua", precio: 23990, fecha: "2026-12-19" },
+      { id: 14, regalo: "Set de bandas elásticas fitness", precio: 18990, fecha: "2026-12-19" },
+      { id: 15, regalo: "Figura coleccionable pop", precio: 17990, fecha: "2026-12-20" },
+      { id: 16, regalo: "Perfume o body mist juvenil", precio: 21990, fecha: "2026-12-20" },
+      { id: 17, regalo: "Mouse gamer inalámbrico", precio: 22990, fecha: "2026-12-21" },
+      { id: 18, regalo: "Billetera tarjetero minimalista", precio: 19990, fecha: "2026-12-21" },
+      { id: 19, regalo: "Rompecabezas de 1000 piezas", precio: 16990, fecha: "2026-12-22" },
+      { id: 20, regalo: "Tarjeta de regalo digital", precio: 20000, fecha: "2026-12-22" }
+    ];
+
+    const formatCLP = (val) => "$" + Math.round(val).toLocaleString("es-CL");
+
+    async function fetchData(manual = false) {
+      const btn = document.getElementById("refreshBtn");
+      btn.disabled = true;
+      btn.textContent = "Sincronizando...";
+
+      // Reiniciar contador de 1 hora
+      secondsRemaining = 3600;
+
+      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("TU_URL_DE_APPS_SCRIPT")) {
+        document.getElementById("demoBanner").classList.remove("hidden");
+        allItems = FALLBACK_DATA;
+        updateTimestamp("Vista previa local");
+        processDashboard();
+        btn.disabled = false;
+        btn.textContent = "Actualizar ahora";
+        return;
+      }
+
+      try {
+        const url = manual ? `${APPS_SCRIPT_URL}?refresh=1` : APPS_SCRIPT_URL;
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (data.items && Array.isArray(data.items)) {
+          allItems = data.items;
+          document.getElementById("demoBanner").classList.add("hidden");
+          const syncTime = data.updatedAt ? new Date(data.updatedAt) : new Date();
+          updateTimestamp(`Actualizado: ${syncTime.toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" })}`);
+          processDashboard();
+        }
+      } catch (error) {
+        console.error("Error al conectar con Google Sheets:", error);
+        updateTimestamp("Error de conexión (usando caché local)");
+        if (allItems.length === 0) {
+          allItems = FALLBACK_DATA;
+          processDashboard();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Actualizar ahora";
+      }
+    }
+
+    function updateTimestamp(text) {
+      document.getElementById("lastUpdatedText").textContent = text;
+    }
+
+    function processDashboard() {
+      updateKPIs();
+      populateDateFilter();
+      renderCharts();
+      renderTable();
+    }
+
+    function updateKPIs() {
+      const total = allItems.reduce((sum, item) => sum + item.precio, 0);
+      const count = allItems.length;
+      const avg = count > 0 ? total / count : 0;
+      const uniqueDates = new Set(allItems.map(i => i.fecha)).size;
+
+      let maxItem = { precio: 0, regalo: "-" };
+      allItems.forEach(item => {
+        if (item.precio > maxItem.precio) maxItem = item;
+      });
+
+      document.getElementById("kpiTotal").textContent = formatCLP(total);
+      document.getElementById("kpiCount").textContent = count;
+      document.getElementById("kpiDays").textContent = `Distribuidos en ${uniqueDates} días`;
+      document.getElementById("kpiAvg").textContent = formatCLP(avg);
+      document.getElementById("kpiMax").textContent = formatCLP(maxItem.precio);
+      document.getElementById("kpiMaxName").textContent = maxItem.regalo;
+    }
+
+    function populateDateFilter() {
+      const select = document.getElementById("dateFilter");
+      const currentVal = select.value;
+      const dates = [...new Set(allItems.map(i => i.fecha))].sort();
+
+      select.innerHTML = `<option value="ALL">Todas las fechas (${dates.length})</option>`;
+      dates.forEach(d => {
+        const opt = document.createElement("option");
+        opt.value = d;
+        opt.textContent = d;
+        select.appendChild(opt);
+      });
+
+      if (dates.includes(currentVal)) select.value = currentVal;
+    }
+
+    function renderCharts() {
+      // Agrupar gasto por fecha
+      const dailyMap = {};
+      allItems.forEach(item => {
+        dailyMap[item.fecha] = (dailyMap[item.fecha] || 0) + item.precio;
+      });
+      const sortedDates = Object.keys(dailyMap).sort();
+      const dailyTotals = sortedDates.map(d => dailyMap[d]);
+
+      // Gráfico 1: Barras por fecha
+      const ctxDaily = document.getElementById("dailyChart").getContext("2d");
+      if (dailyChartInstance) dailyChartInstance.destroy();
+
+      dailyChartInstance = new Chart(ctxDaily, {
+        type: "bar",
+        data: {
+          labels: sortedDates,
+          datasets: [{
+            label: "Gasto Diario (CLP)",
+            data: dailyTotals,
+            backgroundColor: "rgba(99, 102, 241, 0.8)",
+            borderColor: "rgb(129, 140, 248)",
+            borderWidth: 1,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => ` Total: ${formatCLP(ctx.raw)}`
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: "#94a3b8", font: { size: 11 } } },
+            y: {
+              grid: { color: "rgba(148, 163, 184, 0.1)" },
+              ticks: {
+                color: "#94a3b8",
+                font: { size: 11 },
+                callback: (v) => "$" + (v / 1000) + "k"
+              }
+            }
+          }
+        }
+      });
+
+      // Gráfico 2: Top 5 regalos más caros
+      const top5 = [...allItems].sort((a, b) => b.precio - a.precio).slice(0, 5);
+      const ctxTop = document.getElementById("topChart").getContext("2d");
+      if (topChartInstance) topChartInstance.destroy();
+
+      topChartInstance = new Chart(ctxTop, {
+        type: "bar",
+        data: {
+          labels: top5.map(i => i.regalo.length > 22 ? i.regalo.slice(0, 22) + "..." : i.regalo),
+          datasets: [{
+            label: "Precio",
+            data: top5.map(i => i.precio),
+            backgroundColor: "rgba(16, 185, 129, 0.8)",
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => ` ${formatCLP(ctx.raw)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: "rgba(148, 163, 184, 0.1)" },
+              ticks: { color: "#94a3b8", font: { size: 10 }, callback: (v) => "$" + (v / 1000) + "k" }
+            },
+            y: { grid: { display: false }, ticks: { color: "#cbd5e1", font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    function sortBy(key) {
+      if (currentSort.key === key) {
+        currentSort.asc = !currentSort.asc;
+      } else {
+        currentSort.key = key;
+        currentSort.asc = true;
+      }
+      renderTable();
+    }
+
+    function renderTable() {
+      const query = document.getElementById("searchInput").value.toLowerCase();
+      const selectedDate = document.getElementById("dateFilter").value;
+
+      let filtered = allItems.filter(item => {
+        const matchesSearch = item.regalo.toLowerCase().includes(query) || String(item.id).includes(query);
+        const matchesDate = selectedDate === "ALL" || item.fecha === selectedDate;
+        return matchesSearch && matchesDate;
+      });
+
+      filtered.sort((a, b) => {
+        let valA = a[currentSort.key];
+        let valB = b[currentSort.key];
+        if (typeof valA === "string") valA = valA.toLowerCase();
+        if (typeof valB === "string") valB = valB.toLowerCase();
+        if (valA < valB) return currentSort.asc ? -1 : 1;
+        if (valA > valB) return currentSort.asc ? 1 : -1;
+        return 0;
+      });
+
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = filtered.map(item => `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-3.5 px-6 font-mono text-slate-400">#${item.id}</td>
+          <td class="py-3.5 px-6 font-medium text-slate-100">${item.regalo}</td>
+          <td class="py-3.5 px-6 text-right font-semibold text-emerald-400">${formatCLP(item.precio)}</td>
+          <td class="py-3.5 px-6 text-right text-slate-400 font-mono text-xs">${item.fecha}</td>
+        </tr>
+      `).join("");
+    }
+
+    // Temporizador visual y recarga automática cada 1 hora
+    setInterval(() => {
+      secondsRemaining--;
+      if (secondsRemaining <= 0) {
+        fetchData(false);
+        secondsRemaining = 3600;
+      }
+      const mins = String(Math.floor(secondsRemaining / 60)).padStart(2, "0");
+      const secs = String(secondsRemaining % 60).padStart(2, "0");
+      document.getElementById("countdownText").textContent = `${mins}:${secs}`;
+    }, 1000);
+
+    // Carga inicial al abrir la página
+    fetchData(false);
+  </script>
+</body>
+</html>
